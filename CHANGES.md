@@ -8,6 +8,12 @@ All notable Botania Energistics changes are grouped by the version in which they
   Extended Life.
 - Back up the world before installing or updating the mod.
 
+## Unreleased
+
+- **A Fluix Mana Pool no longer crashes the server while its chunk is sent to a player.** It wrote its mana by asking
+  the network, which applied the network's pending storage changes and updated a storage monitor in another chunk
+  in the middle of the server sending changed chunks. It now sends the reading of the last tick.
+
 ## 1.0.2 - 2026-10-26
 
 - **A wrench takes the Fluix Mana Pool and the Mana Buffer into the inventory**, the buffer with what it held, as
