@@ -166,10 +166,15 @@ public class TileFluixManaPool extends TilePool implements IGridProxyable, IActi
         return (int) Math.max(0, Math.min(Integer.MAX_VALUE, mana));
     }
 
+    /**
+     * The reading of the last tick, not a new one: asking the network applies its pending storage changes, and a
+     * storage monitor elsewhere then changed its chunk while the server was sending changed chunks to players
+     * (crashed the server, 2026-11-07).
+     */
     @Override
     public void writePacketNBT(final NBTTagCompound cmp) {
         super.writePacketNBT(cmp);
-        cmp.setInteger("mana", this.getCurrentMana());
+        cmp.setInteger("mana", this.shownMana);
     }
 
     @Override
