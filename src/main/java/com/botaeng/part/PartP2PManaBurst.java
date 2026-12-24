@@ -29,7 +29,7 @@ import com.botaeng.BotaEng;
  * bursts take turns; none is split, so nothing a lens does is multiplied.
  * <p>
  * The burst that comes out still answers to the spreader that fired it, so the spreader waits for it as it
- * would for one that flew straight.
+ * would for one that flew straight. In another dimension it cannot, and the spreader shoots again without waiting.
  */
 public class PartP2PManaBurst extends PartP2PTunnel<PartP2PManaBurst> {
 
@@ -37,6 +37,9 @@ public class PartP2PManaBurst extends PartP2PTunnel<PartP2PManaBurst> {
 
     /** Far enough past the face that the burst starts in the next block and never strikes this one. */
     private static final double CLEARANCE = 0.01;
+
+    /** What Botania gives a burst fired by hand. */
+    private static final BlockPos NO_SPREADER = new BlockPos(0, -1, 0);
 
     private int nextOutput;
 
@@ -91,6 +94,10 @@ public class PartP2PManaBurst extends PartP2PTunnel<PartP2PManaBurst> {
         copy.readFromNBT(tag);
         copy.setUniqueId(UUID.randomUUID());
         copy.dimension = world.provider.getDimension();
+        if (burst.world != world) {
+            // Botania looks its spreader up in the world it flies in, and would load the chunk at that place here.
+            copy.setBurstSourceCoords(NO_SPREADER);
+        }
 
         final double speed = Math.sqrt(burst.motionX * burst.motionX + burst.motionY * burst.motionY
                 + burst.motionZ * burst.motionZ);
