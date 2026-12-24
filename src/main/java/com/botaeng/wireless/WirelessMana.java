@@ -27,6 +27,7 @@ import appeng.api.features.WirelessTerminalToggles;
 import appeng.api.implementations.items.IAEItemPowerStorage;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
+import appeng.api.networking.security.IActionSource;
 import appeng.api.networking.security.ISecurityGrid;
 import appeng.helpers.WirelessTerminalAccess;
 import appeng.helpers.WirelessTerminalGuiObject;
@@ -37,6 +38,7 @@ import com.botaeng.BotaEng;
 import com.botaeng.BotaEngConfig;
 import com.botaeng.BotaEngItems;
 import com.botaeng.me.ManaKey;
+import com.botaeng.me.ManaReading;
 
 /**
  * Botania's tools and armour drawing mana from an ME network through a wireless terminal the player carries.
@@ -89,10 +91,13 @@ public final class WirelessMana {
      * checking what it then gets, so it must be no more than a draw would really bring - the battery included.
      */
     int available() {
+        ManaReading reading = null;
         long total = 0;
         for (final WirelessTerminalGuiObject terminal : this.terminals) {
+            final IActionSource source = new PlayerSource(this.player, terminal);
+            reading = reading == null ? new ManaReading(source) : reading.askedBy(source);
             final long stored = terminal.getInventory().extract(ManaKey.INSTANCE, Integer.MAX_VALUE,
-                    Actionable.SIMULATE, new PlayerSource(this.player, terminal));
+                    Actionable.SIMULATE, reading);
             total += Math.min(stored, affordable(terminal));
             if (total >= Integer.MAX_VALUE) {
                 return Integer.MAX_VALUE;

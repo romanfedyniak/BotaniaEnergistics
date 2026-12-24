@@ -21,6 +21,7 @@ import appeng.me.storage.ITickingMonitor;
 import appeng.me.storage.StorageChangeListeners;
 
 import com.botaeng.me.ManaKey;
+import com.botaeng.me.ManaReading;
 
 /**
  * A Botania block mounted on a network by a storage bus. A pool is storage both ways; anything else only takes
@@ -56,7 +57,11 @@ public class ManaStorageAdapter implements MEStorage, ITickingMonitor, IStorageC
         if (!ManaKey.is(what)) {
             return 0;
         }
-        final long inserted = ManaReceivers.insert(this.receiver, amount, mode == Actionable.SIMULATE);
+        final boolean simulate = mode == Actionable.SIMULATE;
+        if (simulate && source instanceof ManaReading reading && !reading.fills(this.receiver)) {
+            return 0;
+        }
+        final long inserted = ManaReceivers.insert(this.receiver, amount, simulate);
         if (inserted > 0 && mode == Actionable.MODULATE) {
             this.refresh();
         }
@@ -66,6 +71,9 @@ public class ManaStorageAdapter implements MEStorage, ITickingMonitor, IStorageC
     @Override
     public long extract(final AEKey what, final long amount, final Actionable mode, final IActionSource source) {
         if (!ManaKey.is(what) || !(this.receiver instanceof IManaPool pool)) {
+            return 0;
+        }
+        if (mode == Actionable.SIMULATE && source instanceof ManaReading reading && !reading.draws(pool)) {
             return 0;
         }
         final long extracted = ManaReceivers.extract(pool, amount, mode == Actionable.SIMULATE);

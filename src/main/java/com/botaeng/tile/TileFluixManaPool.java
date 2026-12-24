@@ -39,14 +39,18 @@ import appeng.util.Platform;
 import com.botaeng.BotaEngItems;
 import com.botaeng.me.ManaKey;
 import com.botaeng.me.ManaKeyType;
+import com.botaeng.me.ManaReading;
 
 /**
  * A mana pool that holds nothing itself: what it shows is the mana of the ME network it is on, and what Botania
  * puts in or takes out goes to and from that network. Offline, or without a channel, it reads empty and full.
  * <p>
- * Botania counts a pool's mana in an int, so a network holding more shows two billion.
+ * Botania counts a pool's mana in an int, so a network holding more shows two billion, less one pool: what Botania
+ * may put in is the capacity less the mana shown, and that has to be more than nothing while there is room.
  */
 public class TileFluixManaPool extends TilePool implements IGridProxyable, IActionHost {
+
+    private static final int MOST_SHOWN = Integer.MAX_VALUE - ManaKeyType.POOL;
 
     private final AENetworkProxy proxy = new AENetworkProxy(this, "proxy",
             new ItemStack(BotaEngItems.FLUIX_MANA_POOL), true);
@@ -55,6 +59,16 @@ public class TileFluixManaPool extends TilePool implements IGridProxyable, IActi
     /** The server's readings, sent along to the client. */
     private int shownMana;
     private int shownCapacity;
+
+    /** The last answer a taker on the server got. */
+    private int promised;
+    /**
+     * Mana that was given away and never left the network: an Alfheim portal asks every pool first and draws from
+     * all of them after, and two of them may stand for one network. Collected as soon as the network has it.
+     */
+    private long owed;
+    /** Little room is left, or little power to fill it: every insertion changes what fits after it. */
+    private boolean tight;
 
     public TileFluixManaPool() {
         this.proxy.setFlags(GridFlags.REQUIRE_CHANNEL);
@@ -68,9 +82,9 @@ public class TileFluixManaPool extends TilePool implements IGridProxyable, IActi
             if (!this.proxy.isReady()) {
                 this.proxy.onReady();
             }
+            this.settle();
             // Refreshed before Botania's tick uses it to charge the items thrown in.
-            final int current = this.getCurrentMana();
-            this.manaCap = clamp((long) current + this.space());
+            final int current = this.refreshCapacity();
             if (current != this.shownMana) {
                 this.shownMana = current;
                 this.markDispatchable();
@@ -80,22 +94,39 @@ public class TileFluixManaPool extends TilePool implements IGridProxyable, IActi
         super.update();
     }
 
+    private int refreshCapacity() {
+        final int current = this.getCurrentMana();
+        final int space = this.space();
+        this.manaCap = clamp((long) current + space);
+        this.tight = space < ManaKeyType.POOL;
+        return current;
+    }
+
+    /**
+     * What a taker would really get at this moment. Botania takes mana without asking whether it came, so a pool
+     * that showed more would give the difference away for nothing. The network's list is not enough to go by: it
+     * may count mana behind a bus that lets none out, and it hears of a pool drained from outside only later. So
+     * the network is asked anew every time, and a reading must never be kept for the next taker.
+     */
     @Override
     public int getCurrentMana() {
         if (this.world == null || this.world.isRemote) {
             return this.shownMana;
         }
-        final MEStorage storage = this.storage();
-        return storage == null ? 0 : clamp(this.availableMana());
+        this.promised = (int) Math.max(0, Math.min(MOST_SHOWN, this.availableMana() - this.owed));
+        return this.promised;
     }
 
-    /**
-     * What a taker would really get: no more than the network has the power to hand out. Botania takes mana
-     * without asking whether it came, so a pool that showed more than that would give it away for nothing.
-     */
     private long availableMana() {
-        final long held = this.cachedMana();
-        if (held == 0) {
+        final MEStorage storage = this.storage();
+        // The list is cheap to read, and never asking for more than it counts ends the search early.
+        final long listed = storage == null ? 0 : this.cachedMana();
+        if (listed <= 0) {
+            return 0;
+        }
+        final long held = storage.extract(ManaKey.INSTANCE, Math.min(listed, Integer.MAX_VALUE), Actionable.SIMULATE,
+                new ManaReading(this.source));
+        if (held <= 0) {
             return 0;
         }
         try {
@@ -110,18 +141,57 @@ public class TileFluixManaPool extends TilePool implements IGridProxyable, IActi
 
     @Override
     public void recieveMana(final int mana) {
-        final MEStorage storage = this.storage();
-        if (mana == 0 || storage == null) {
+        if (this.world == null || this.world.isRemote) {
             return;
         }
-        try {
+        if (mana > 0) {
             // Like a pool, whatever does not fit is lost.
-            if (mana > 0) {
-                Platform.poweredInsert(this.proxy.getEnergy(), storage, ManaKey.INSTANCE, mana, this.source);
-            } else {
-                Platform.poweredExtraction(this.proxy.getEnergy(), storage, ManaKey.INSTANCE, -(long) mana, this.source);
+            this.insert(mana, Actionable.MODULATE);
+            if (this.tight) {
+                this.refreshCapacity();
             }
+        } else if (mana < 0) {
+            final long unpaid = Math.min(-(long) mana, this.promised) - this.draw(-(long) mana);
+            if (unpaid > 0) {
+                this.owed += unpaid;
+                this.markDirty();
+            }
+        }
+    }
+
+    /** Takes what earlier takers got and the network could not give then. */
+    private void settle() {
+        if (this.owed > 0) {
+            final long paid = this.draw(this.owed);
+            if (paid > 0) {
+                this.owed -= paid;
+                this.markDirty();
+            }
+        }
+    }
+
+    private long draw(final long mana) {
+        final MEStorage storage = this.storage();
+        if (storage == null) {
+            return 0;
+        }
+        try {
+            return Platform.poweredExtraction(this.proxy.getEnergy(), storage, ManaKey.INSTANCE, mana, this.source);
         } catch (final GridAccessException e) {
+            return 0;
+        }
+    }
+
+    private long insert(final long mana, final Actionable mode) {
+        final MEStorage storage = this.storage();
+        if (storage == null) {
+            return 0;
+        }
+        try {
+            return Platform.poweredInsert(this.proxy.getEnergy(), storage, ManaKey.INSTANCE, mana,
+                    mode == Actionable.SIMULATE ? new ManaReading(this.source) : this.source, mode);
+        } catch (final GridAccessException e) {
+            return 0;
         }
     }
 
@@ -135,11 +205,9 @@ public class TileFluixManaPool extends TilePool implements IGridProxyable, IActi
         return this.space();
     }
 
-    /** How much more the network would take right now. */
+    /** How much more the network would take right now, with the power it has. */
     private int space() {
-        final MEStorage storage = this.storage();
-        return storage == null ? 0
-                : clamp(storage.insert(ManaKey.INSTANCE, Integer.MAX_VALUE, Actionable.SIMULATE, this.source));
+        return clamp(this.insert(Integer.MAX_VALUE, Actionable.SIMULATE));
     }
 
     private long cachedMana() {
@@ -193,6 +261,9 @@ public class TileFluixManaPool extends TilePool implements IGridProxyable, IActi
     public NBTTagCompound writeToNBT(final NBTTagCompound tag) {
         super.writeToNBT(tag);
         this.proxy.writeToNBT(tag);
+        if (this.owed > 0) {
+            tag.setLong("owedMana", this.owed);
+        }
         return tag;
     }
 
@@ -200,6 +271,7 @@ public class TileFluixManaPool extends TilePool implements IGridProxyable, IActi
     public void readFromNBT(final NBTTagCompound tag) {
         super.readFromNBT(tag);
         this.proxy.readFromNBT(tag);
+        this.owed = Math.max(0, tag.getLong("owedMana"));
     }
 
     @Override
