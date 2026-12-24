@@ -8,7 +8,7 @@ All notable Botania Energistics changes are grouped by the version in which they
   Extended Life.
 - Back up the world before installing or updating the mod.
 
-## Unreleased
+## 1.0.4 - 2026-12-24
 
 - **A Fluix Mana Pool no longer gives out mana the network does not have.** It showed the mana the network lists, and
   Botania hands out whatever a pool shows: mana behind a storage bus that lets none out, or in a pool emptied a
