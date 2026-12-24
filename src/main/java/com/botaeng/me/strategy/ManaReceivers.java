@@ -6,11 +6,16 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 
+import vazkii.botania.api.mana.IManaCollector;
 import vazkii.botania.api.mana.IManaPool;
 import vazkii.botania.api.mana.IManaReceiver;
 import vazkii.botania.api.mana.spark.ISparkAttachable;
+import vazkii.botania.common.block.tile.TileBrewery;
+import vazkii.botania.common.block.tile.TileRuneAltar;
+import vazkii.botania.common.block.tile.TileSpawnerClaw;
 import vazkii.botania.common.block.tile.mana.TileDistributor;
-import vazkii.botania.common.block.tile.mana.TileSpreader;
+import vazkii.botania.common.block.tile.mana.TileManaVoid;
+import vazkii.botania.common.block.tile.mana.TileRFGenerator;
 
 import appeng.api.parts.IPartHost;
 
@@ -28,6 +33,13 @@ public final class ManaReceivers {
     /** Keeps {@code getCurrentMana() + amount} inside an int in every receiver. */
     private static final int MAX_PER_CALL = 1 << 30;
 
+    /** Kept private by Botania. */
+    private static final int CLAW_CAPACITY = 480;
+    private static final int RF_GENERATOR_CAPACITY = 1280;
+
+    /** FTB Quests' task screens count what they are given towards a quest and always read empty. */
+    private static final String QUEST_SCREENS = "com.feed_the_beast.ftbquests.";
+
     private ManaReceivers() {
     }
 
@@ -42,10 +54,12 @@ public final class ManaReceivers {
         final TileEntity tile = world.getTileEntity(pos);
         // A distributor passes mana on to the pools around it and never holds any, so what it took cannot be
         // measured: counting it as nothing would leave the network its mana while the pools got it too.
+        // The same goes for a mana void and a quest's screen.
         // A fluix pool is a network's own mana, which a bus on it would only move in a circle.
         // A cable bus takes bursts for a tunnel and keeps none of what it is given.
-        if (!(tile instanceof IManaReceiver) || tile instanceof TileDistributor || tile instanceof TileFluixManaPool
-                || tile instanceof IPartHost) {
+        if (!(tile instanceof IManaReceiver) || tile instanceof TileDistributor || tile instanceof TileManaVoid
+                || tile instanceof TileFluixManaPool || tile instanceof IPartHost
+                || tile.getClass().getName().startsWith(QUEST_SCREENS)) {
             return null;
         }
         return (IManaReceiver) tile;
@@ -82,6 +96,11 @@ public final class ManaReceivers {
         return drawn;
     }
 
+    /** @return whether this block's own word on how much still fits is known */
+    static boolean saysSpace(final IManaReceiver receiver) {
+        return space(receiver) != Long.MAX_VALUE;
+    }
+
     /**
      * Room left, where the block says; otherwise as much as is offered, and the measurement settles it.
      */
@@ -89,8 +108,20 @@ public final class ManaReceivers {
         if (receiver instanceof ISparkAttachable) {
             return ((ISparkAttachable) receiver).getAvailableSpaceForMana();
         }
-        if (receiver instanceof TileSpreader) {
-            return ((TileSpreader) receiver).getMaxMana() - receiver.getCurrentMana();
+        if (receiver instanceof IManaCollector) {
+            return ((IManaCollector) receiver).getMaxMana() - receiver.getCurrentMana();
+        }
+        if (receiver instanceof TileRuneAltar) {
+            return ((TileRuneAltar) receiver).manaToGet - receiver.getCurrentMana();
+        }
+        if (receiver instanceof TileBrewery) {
+            return ((TileBrewery) receiver).getManaCost() - receiver.getCurrentMana();
+        }
+        if (receiver instanceof TileSpawnerClaw) {
+            return CLAW_CAPACITY - receiver.getCurrentMana();
+        }
+        if (receiver instanceof TileRFGenerator) {
+            return RF_GENERATOR_CAPACITY - receiver.getCurrentMana();
         }
         return Long.MAX_VALUE;
     }

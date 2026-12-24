@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import net.minecraft.item.EnumDyeColor;
 
 import vazkii.botania.api.mana.IManaPool;
+import vazkii.botania.api.mana.IManaReceiver;
 
 import appeng.api.config.Actionable;
 import appeng.me.helpers.BaseActionSource;
@@ -57,6 +58,40 @@ class ManaReadingTest {
         this.pool.mana = 0;
         assertEquals(600, this.network.getAvailableStacks().get(ManaKey.INSTANCE) / 2);
         assertEquals(0, this.give(Actionable.SIMULATE));
+    }
+
+    @Test
+    void aBlockThatDoesNotSayItsRoomIsPromisedLittle() {
+        final NetworkStorage other = new NetworkStorage();
+        final Altar altar = new Altar();
+        other.mount(0, new ManaStorageAdapter(altar, null));
+        assertEquals(1000, other.insert(ManaKey.INSTANCE, 1_000_000, Actionable.SIMULATE, new BaseActionSource()));
+        assertEquals(5000, other.insert(ManaKey.INSTANCE, 1_000_000, Actionable.MODULATE, new BaseActionSource()));
+    }
+
+    private static class Altar implements IManaReceiver {
+
+        int mana;
+
+        @Override
+        public int getCurrentMana() {
+            return this.mana;
+        }
+
+        @Override
+        public boolean isFull() {
+            return this.mana >= 5000;
+        }
+
+        @Override
+        public void recieveMana(final int mana) {
+            this.mana = Math.min(5000, this.mana + mana);
+        }
+
+        @Override
+        public boolean canRecieveManaFromBursts() {
+            return true;
+        }
     }
 
     /** A pool says its room only as something a spark can stand on. */

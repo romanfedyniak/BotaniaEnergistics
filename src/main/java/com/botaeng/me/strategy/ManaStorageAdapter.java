@@ -21,6 +21,7 @@ import appeng.me.storage.ITickingMonitor;
 import appeng.me.storage.StorageChangeListeners;
 
 import com.botaeng.me.ManaKey;
+import com.botaeng.me.ManaKeyType;
 import com.botaeng.me.ManaReading;
 
 /**
@@ -61,7 +62,10 @@ public class ManaStorageAdapter implements MEStorage, ITickingMonitor, IStorageC
         if (simulate && source instanceof ManaReading reading && !reading.fills(this.receiver)) {
             return 0;
         }
-        final long inserted = ManaReceivers.insert(this.receiver, amount, simulate);
+        // A block that does not say how much fits is promised little, not everything offered.
+        final long offered = simulate && !ManaReceivers.saysSpace(this.receiver)
+                ? Math.min(amount, ManaKeyType.INSTANCE.getAmountPerOperation()) : amount;
+        final long inserted = ManaReceivers.insert(this.receiver, offered, simulate);
         if (inserted > 0 && mode == Actionable.MODULATE) {
             this.refresh();
         }
