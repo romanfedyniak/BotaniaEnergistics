@@ -8,6 +8,24 @@ All notable Botania Energistics changes are grouped by the version in which they
   Extended Life.
 - Back up the world before installing or updating the mod.
 
+## Unreleased
+
+- **A Fluix Mana Pool no longer gives out mana the network does not have.** It showed the mana the network lists, and
+  Botania hands out whatever a pool shows: mana behind a storage bus that lets none out, or in a pool emptied a
+  moment ago, filled tablets, spreaders and buffers for nothing, without end. It now shows what the network would
+  really give at that moment, a pool behind two storage buses counts once, and mana given out twice through several
+  Fluix Mana Pools at once is taken from the network as soon as there is some. The mana a wireless terminal lends to
+  Botania's tools counts a pool behind two buses once as well.
+- A Fluix Mana Pool on a network short of power takes only the mana the network has the power to store; the rest used
+  to vanish.
+- Tablets and mana buffers go on emptying into a Fluix Mana Pool when the network holds more than two billion mana.
+- An ExtraBotany charge pad no longer empties an item into the Mana Buffer, which took the mana and kept none of it.
+- A storage bus on a runic altar, a botanical brewery, a life imbuer or a fluxfield promises the network only as much
+  room as the block has, not room for a billion mana. Mana voids and FTB Quests' mana screens are left alone: what
+  they take cannot be counted.
+- A mana burst sent through a P2P tunnel into another dimension no longer loads the chunk there that has the
+  coordinates of its spreader.
+
 ## 1.0.3 - 2026-11-08
 
 - **A Fluix Mana Pool no longer crashes the server while its chunk is sent to a player.** It wrote its mana by asking
