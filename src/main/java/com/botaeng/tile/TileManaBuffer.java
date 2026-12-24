@@ -68,9 +68,10 @@ public class TileManaBuffer extends TileEntity implements IManaPool, ISparkAttac
         return this.mana;
     }
 
+    /** Always, to anyone who asks before giving mana: {@link #recieveMana} takes none. A pattern asks {@link #getSpace}. */
     @Override
     public boolean isFull() {
-        return this.mana >= getCapacity();
+        return true;
     }
 
     /** Only draws: whatever offers mana here is refused, since it goes in only with a pattern. */
